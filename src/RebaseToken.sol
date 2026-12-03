@@ -31,9 +31,9 @@ contract RebaseToken is ERC20, Ownable, AccessControl {
         emit InterestRateSet(newRate);
     }
 
-    function mint(address to, uint256 amount) external onlyRole(MINT_AND_BURN_ROLE) {
+    function mint(address to, uint256 amount, uint256 userInterestRate) external onlyRole(MINT_AND_BURN_ROLE) {
         _mintAccruedInterest(to);
-        s_userInterestRate[to] = s_interestRate;
+        s_userInterestRate[to] = userInterestRate;
         _mint(to, amount);
     }
 

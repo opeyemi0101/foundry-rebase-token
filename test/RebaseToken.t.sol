@@ -40,7 +40,7 @@ contract RebaseTokenTest is Test {
         uint256 start = token.balanceOf(user);
         assertEq(start, amount);
 
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(block.timestamp + 1 days); // jump to date 
         uint256 afterDay1 = token.balanceOf(user);
 
         vm.warp(block.timestamp + 1 days);
@@ -109,5 +109,45 @@ contract RebaseTokenTest is Test {
         token.setInterestRate(initialRate);
 
         assertEq(token.getInterestRate(), currentRate);
+    }
+
+    // ---------- rate-aware mint (needed for bridging) ----------
+
+    function testMintUsesTheRateItIsGiven() public {
+        address minter = makeAddr("minter");
+        vm.prank(owner);
+        token.grantMintAndBurnRole(minter);
+
+        vm.prank(owner);
+        token.setInterestRate(3e10); // global rate is now lower
+
+        vm.prank(minter);
+        token.mint(user, 1 ether, 5e10); // but this user keeps 5e10
+
+        assertEq(token.getUserInterestRate(user), 5e10);
+        assertEq(token.getInterestRate(), 3e10);
+    }
+
+    function testMintedRateKeepsEarning() public {
+        address minter = makeAddr("minter");
+        vm.prank(owner);
+        token.grantMintAndBurnRole(minter);
+
+        vm.prank(minter);
+        token.mint(user, 1 ether, 5e10);
+
+        vm.warp(block.timestamp + 1 days);
+
+        // 1 ether * 5e10 * 86400 / 1e18 = 4.32e15 of interest
+        assertEq(token.balanceOf(user), 1 ether + 4.32e15);
+    }
+
+    function testVaultDepositUsesCurrentGlobalRate() public {
+        vm.prank(owner);
+        token.setInterestRate(2e10);
+
+        _deposit(user, 1 ether);
+
+        assertEq(token.getUserInterestRate(user), 2e10);
     }
 }
