@@ -150,4 +150,86 @@ contract RebaseTokenTest is Test {
 
         assertEq(token.getUserInterestRate(user), 2e10);
     }
+
+    function testEarlyDepositorKeepsHigherRate() public {
+        _deposit(user, 1 ether);
+
+        vm.prank(owner);
+        token.setInterestRate(3e10);
+
+        _deposit(user2, 1 ether);
+
+        assertEq(token.getUserInterestRate(user), 5e10);
+        assertEq(token.getUserInterestRate(user2), 3e10);
+    }
+
+    function testOnlyOwnerCanSetInterestRate() public {
+        vm.prank(user);
+        vm.expectRevert();
+        token.setInterestRate(1e10);
+    }
+
+    function testOnlyOwnerCanGrantRole() public {
+        vm.prank(user);
+        vm.expectRevert();
+        token.grantMintAndBurnRole(user);
+    }
+
+    function testCannotMintWithoutRole() public {
+        vm.prank(user);
+        vm.expectRevert();
+        token.mint(user, 100, 5e10);
+    }
+
+    function testCannotBurnWithoutRole() public {
+        _deposit(user, 1 ether);
+        vm.prank(user);
+        vm.expectRevert();
+        token.burn(user, 100);
+    }
+
+    function testTransferGivesRecipientSenderRate() public {
+        _deposit(user, 1 ether);
+        vm.warp(block.timestamp + 1 days);
+
+        vm.prank(user);
+        token.transfer(user2, 0.5 ether);
+
+        assertEq(token.getUserInterestRate(user2), token.getUserInterestRate(user));
+        assertEq(token.balanceOf(user2), 0.5 ether);
+    }
+
+    function testTransferMaxSendsWholeBalanceWithInterest() public {
+        _deposit(user, 1 ether);
+        vm.warp(block.timestamp + 1 days);
+        uint256 expected = token.balanceOf(user);
+
+        vm.prank(user);
+        token.transfer(user2, type(uint256).max);
+
+        assertEq(token.balanceOf(user), 0);
+        assertEq(token.balanceOf(user2), expected);
+    }
+
+    function testTransferFromWithApproval() public {
+        _deposit(user, 1 ether);
+
+        vm.prank(user);
+        token.approve(user2, 0.5 ether);
+
+        vm.prank(user2);
+        token.transferFrom(user, user2, 0.5 ether);
+
+        assertEq(token.balanceOf(user2), 0.5 ether);
+    }
+
+    function testPartialRedeem() public {
+        _deposit(user, 1 ether);
+
+        vm.prank(user);
+        vault.redeem(0.4 ether);
+
+        assertEq(user.balance, 0.4 ether);
+        assertEq(token.balanceOf(user), 0.6 ether);
+    }
 }
